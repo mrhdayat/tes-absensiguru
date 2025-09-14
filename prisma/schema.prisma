@@ -1,0 +1,196 @@
+// Default to SQLite; switch provider to postgresql or mysql if needed.
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  password_hash String
+  name          String
+  createdAt     DateTime @default(now())
+  profile       Profile?
+  teacher       Teacher?
+  activityLogs  UserActivityLog[]
+  exportLogs    ExportLog[]
+}
+
+enum Role {
+  super_admin
+  admin_tu
+  waka_kurikulum
+  kepala_sekolah
+  guru
+}
+
+model Profile {
+  id           String @id @default(cuid())
+  userId       String @unique
+  role         Role
+  display_name String
+  avatar_url   String?
+  nip_opt      String?
+  user         User   @relation(fields: [userId], references: [id])
+}
+
+enum TeacherCategory {
+  GTT
+  HONORER
+}
+
+model Teacher {
+  id        String           @id @default(cuid())
+  userId    String?          @unique
+  user      User?            @relation(fields: [userId], references: [id])
+  nip       String           @unique
+  pin_hash  String
+  category  TeacherCategory
+  active    Boolean          @default(true)
+  schedules TeachingSchedule[]
+  attendance Attendance[]
+}
+
+enum AttendanceStatus {
+  HADIR
+  IZIN
+  SAKIT
+  ALFA
+  LIBUR
+}
+
+enum AttendanceSource {
+  scan
+  manual
+}
+
+model Attendance {
+  id         String            @id @default(cuid())
+  teacherId  String
+  date       DateTime
+  time_in    DateTime?
+  time_out   DateTime?
+  status     AttendanceStatus  @default(HADIR)
+  source     AttendanceSource  @default(scan)
+  late       Boolean           @default(false)
+  edited_by  String?
+  teacher    Teacher           @relation(fields: [teacherId], references: [id])
+  logs       AttendanceLog[]
+
+  @@unique([teacherId, date])
+  @@index([date, status])
+}
+
+enum AttendanceEvent {
+  SCAN_IN
+  SCAN_OUT
+  MANUAL_SET
+  AUTO_ALPHA
+}
+
+model AttendanceLog {
+  id           String           @id @default(cuid())
+  attendanceId String?
+  teacherId    String
+  event        AttendanceEvent
+  note         String?
+  createdAt    DateTime         @default(now())
+  attendance   Attendance?      @relation(fields: [attendanceId], references: [id])
+  teacher      Teacher          @relation(fields: [teacherId], references: [id])
+
+  @@index([createdAt])
+}
+
+model UserActivityLog {
+  id        String   @id @default(cuid())
+  userId    String
+  action    String
+  meta      Json
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@index([createdAt])
+}
+
+enum ExportKind {
+  PDF
+  XLSX
+}
+
+model ExportLog {
+  id        String     @id @default(cuid())
+  userId    String
+  kind      ExportKind
+  scope     Json
+  url       String
+  createdAt DateTime   @default(now())
+  user      User       @relation(fields: [userId], references: [id])
+}
+
+model TeachingSchedule {
+  id           String  @id @default(cuid())
+  teacherId    String
+  day_of_week  Int     // 1=Mon..5=Fri
+  start_time   String  // HH:mm
+  end_time     String  // HH:mm
+  tolerance_min Int    @default(5)
+  teacher      Teacher @relation(fields: [teacherId], references: [id])
+
+  @@index([day_of_week])
+}
+
+enum AttendanceRuleType {
+  GLOBAL
+  CATEGORY
+}
+
+model AttendanceRule {
+  id            String              @id @default(cuid())
+  type          AttendanceRuleType
+  day_of_week   Int
+  masuk_at      String // HH:mm
+  pulang_at     String // HH:mm
+  tolerance_min Int     @default(5)
+  category      TeacherCategory?
+}
+
+enum HolidayScope {
+  NATIONAL
+  SCHOOL
+}
+
+model CalendarHoliday {
+  date            DateTime @id
+  name            String
+  scope           HolidayScope
+  is_school_closed Boolean @default(true)
+}
+
+model CmsSection {
+  id      String @id @default(cuid())
+  key     String @unique
+  title   String
+  content String // markdown or rich text
+  order   Int    @default(0)
+}
+
+model CmsBlock {
+  id        String @id @default(cuid())
+  sectionId String
+  key       String
+  content   String
+  section   CmsSection @relation(fields: [sectionId], references: [id])
+}
+
+model RateLimit {
+  id           String   @id @default(cuid())
+  key          String
+  count        Int      @default(0)
+  window_start DateTime
+
+  @@index([key])
+}

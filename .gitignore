@@ -1,0 +1,10 @@
+.next/
+node_modules/
+.env
+*.log
+public/exports/
+public/backups/
+public/uploads/
+.DS_Store
+dev.db
+prisma/dev.db
